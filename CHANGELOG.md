@@ -4,6 +4,12 @@ This project adheres to [semantic versioning](https://semver.org).
 
 ## Unreleased
 
+### Changed
+
+- A straight apostrophe (`'`) in a wording rule also matches a typographic apostrophe (`’`, U+2019) and a modifier
+  letter apostrophe (`ʼ`, U+02BC). A `--config` rule for `\bit's\b` now reports `It’s`. A `’` written in a pattern
+  still matches only itself.
+
 ## 1.5.0
 
 _2026-11-10_

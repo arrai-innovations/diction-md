@@ -7,6 +7,7 @@ const bin = fileURLToPath(new URL("../bin/diction-md.mjs", import.meta.url));
 const dashFixture = fileURLToPath(new URL("./fixtures/dash.md", import.meta.url));
 const suppressedDashFixture = fileURLToPath(new URL("./fixtures/suppressed-dash.md", import.meta.url));
 const bannedWordConfig = fileURLToPath(new URL("./fixtures/banned-word-config.json", import.meta.url));
+const apostropheConfig = fileURLToPath(new URL("./fixtures/apostrophe-config.json", import.meta.url));
 
 function run(...args) {
     return spawnSync(process.execPath, [bin, ...args], { encoding: "utf8" });
@@ -102,6 +103,14 @@ describe("diction-md CLI", () => {
         assert.equal(status, 1);
         assert.match(stdout, /banned/);
         assert.doesNotMatch(stdout, /typography/);
+    });
+
+    it("matches a --config rule written with a straight apostrophe against a typographic one", () => {
+        const { stdout } = pipe("It\u2019s here.\n", "--json", "--config", apostropheConfig);
+        const [finding] = JSON.parse(stdout)[0].result.findings;
+
+        assert.equal(finding.category, "banned");
+        assert.equal(finding.message, '"It\u2019s": Name the subject.');
     });
 
     it("reads standard input when given no file arguments", () => {

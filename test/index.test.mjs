@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { extractProseBlocks, lintMarkdown, splitSentences } from "../src/index.mjs";
+import { DEFAULT_WORDING_RULES, extractProseBlocks, lintMarkdown, splitSentences } from "../src/index.mjs";
 
 describe("diction-md", () => {
     it("keeps list items separate from surrounding paragraphs", () => {
@@ -238,6 +238,76 @@ A separate paragraph without punctuation`;
             assert.equal(findings.length, 1, source);
             assert.equal(findings[0].category, "empty-framing", source);
         }
+    });
+
+    it("matches typographic and modifier-letter apostrophes against a straight one in wording rules", () => {
+        const wordingRules = [{ category: "banned", pattern: /\bit's\b/gi, message: "Avoid it." }];
+
+        for (const source of ["It's here.", "It’s here.", "Itʼs here."]) {
+            assert.equal(lintMarkdown(source, { wordingRules }).findings.length, 1, source);
+        }
+        assert.deepEqual(lintMarkdown("It‘s here.", { wordingRules }).findings, []);
+    });
+
+    it("keeps typographic apostrophes in the exported default rules", () => {
+        const emptyFraming = DEFAULT_WORDING_RULES.find(({ category }) => category === "empty-framing");
+
+        assert.ok(new RegExp(emptyFraming.pattern.source, "i").test("It’s worth noting"));
+        for (const source of ["It's worth noting that retries fail.", "It’s worth noting that retries fail."]) {
+            const findings = lintMarkdown(source).findings;
+
+            assert.equal(findings.length, 1, source);
+            assert.equal(findings[0].category, "empty-framing", source);
+        }
+    });
+
+    it("quotes the source apostrophe in wording-rule findings", () => {
+        const wordingRules = [{ category: "banned", pattern: /\bit's\b/gi, message: "Avoid it." }];
+        const findings = lintMarkdown("Read this. It’s here.", { wordingRules }).findings;
+
+        assert.equal(findings.length, 1);
+        assert.equal(findings[0].message, '"It’s": Avoid it.');
+        assert.equal(findings[0].text, "It’s here.");
+    });
+
+    it("keeps the meaning of a typographic apostrophe written in a rule", () => {
+        const count = (pattern, source) =>
+            lintMarkdown(source, { wordingRules: [{ category: "banned", pattern, message: "Avoid it." }] }).findings
+                .length;
+
+        assert.equal(count(/’/g, "It’s here. Don't go."), 1);
+        assert.equal(count(new RegExp("’", "g"), "It’s here. Don't go."), 1);
+        assert.equal(count(/\bit’s\b/gi, "It’s here."), 1);
+        assert.equal(count(/\bit\u{2019}s\b/giu, "It’s here."), 1);
+        assert.equal(count(new RegExp("n[^’]t", "g"), "Don't go."), 1);
+    });
+
+    it("widens a straight apostrophe inside a character class", () => {
+        const count = (pattern, source) =>
+            lintMarkdown(source, { wordingRules: [{ category: "banned", pattern, message: "Avoid it." }] }).findings
+                .length;
+
+        assert.equal(count(/n[^']t/g, "Don't. Don’t. Donʼt."), 0);
+        assert.equal(count(/n[']t/g, "Don’t."), 1);
+        assert.equal(count(/n['-z]t/g, "Don’t."), 1);
+        assert.equal(count(new RegExp("n\\'t", "g"), "Don’t."), 1);
+        assert.equal(count(/[\]']s/g, "It’s here."), 1);
+        assert.equal(count(/[-']s/g, "It\u2019s here."), 1);
+        assert.equal(count(/[^]'s/g, "It\u2019s here."), 1);
+        assert.equal(count(new RegExp("x[]'|it's", "gi"), "It\u2019s here."), 1);
+        // The v flag allows nested classes, so a pattern with it stays as written.
+        assert.equal(count(/n't/gv, "Don\u2019t."), 0);
+    });
+
+    it("keeps a range from forming when it widens a class that ends in a hyphen", () => {
+        const matches = (source) =>
+            lintMarkdown(source, {
+                wordingRules: [{ category: "banned", pattern: /\b[\w'-]+\b/g, message: "Word." }],
+                prohibitDashes: false,
+            }).findings.map(({ message }) => message.slice(1, message.indexOf('"', 1)));
+
+        assert.deepEqual(matches("Don\u2019t mix cache\u2014disk."), ["Don\u2019t", "mix", "cache", "disk"]);
+        assert.deepEqual(matches("Caf\u00e9"), ["Caf"]);
     });
 
     it("reports formulaic contrasts and catch questions", () => {

@@ -538,6 +538,74 @@ function syllables(word) {
     return Math.max(1, count);
 }
 
+// The characters that a straight apostrophe in a wording rule also matches:
+// the right single quotation mark (U+2019), which editors substitute for an
+// apostrophe, and the modifier letter apostrophe (U+02BC).
+const APOSTROPHE_VARIANTS = "\u2019\u02BC";
+
+// Widens each straight apostrophe in a wording rule's pattern so it also
+// matches APOSTROPHE_VARIANTS. Outside a character class, ' becomes a class of
+// all three characters. Inside a class, the variants join it at the start,
+// after [ or [^ and any leading -, so [^'] also rejects them and no variant
+// becomes a range endpoint, as it would in [\w'-]. Without the v flag, a ]
+// right after [ or [^ closes the class, so [] matches nothing and [^]
+// matches any character. Other characters keep their meaning, including a
+// typographic apostrophe in the pattern and an escape such as ’ or \x27.
+// A pattern with the v flag can nest classes, so it stays as written.
+function widenApostrophes(pattern) {
+    if (pattern.flags.includes("v")) {
+        return pattern;
+    }
+    const source = pattern.source;
+    let widened = "";
+    // While inside a class, its opener and body wait here until the class
+    // closes, because the variants go in at the start of the body.
+    let classOpener;
+    let classBody = "";
+    let classHasApostrophe = false;
+    const emit = (text) => {
+        if (classOpener === undefined) {
+            widened += text;
+        } else {
+            classBody += text;
+        }
+    };
+    for (let index = 0; index < source.length; index += 1) {
+        let character = source[index];
+        if (character === "\\") {
+            index += 1;
+            if (source[index] !== "'") {
+                emit(character + (source[index] ?? ""));
+                continue;
+            }
+            character = "'";
+        }
+        if (classOpener === undefined && character === "[") {
+            classOpener = source[index + 1] === "^" ? "[^" : "[";
+            classBody = "";
+            classHasApostrophe = false;
+            index += classOpener.length - 1;
+        } else if (classOpener !== undefined && character === "]") {
+            const leadingDash = classBody.startsWith("-") ? "-" : "";
+            const variants = classHasApostrophe ? APOSTROPHE_VARIANTS : "";
+            widened += `${classOpener}${leadingDash}${variants}${classBody.slice(leadingDash.length)}]`;
+            classOpener = undefined;
+        } else if (character !== "'") {
+            emit(character);
+        } else if (classOpener === undefined) {
+            widened += `['${APOSTROPHE_VARIANTS}]`;
+        } else {
+            classHasApostrophe = true;
+            classBody += "'";
+        }
+    }
+    // An unclosed class is a syntax error, which RegExp reports.
+    if (classOpener !== undefined) {
+        widened += classOpener + classBody;
+    }
+    return new RegExp(widened, pattern.flags);
+}
+
 function allMatches(text, pattern) {
     const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
     return [...text.matchAll(new RegExp(pattern.source, flags))];
@@ -628,6 +696,7 @@ function sentenceEnd(sentence) {
 export function lintMarkdown(source, optionOverrides = {}) {
     const options = { ...DEFAULT_OPTIONS, ...optionOverrides };
     const blocks = extractBlocks(source);
+    const wordingRules = options.wordingRules.map((rule) => ({ rule, pattern: widenApostrophes(rule.pattern) }));
     const findings = [];
     const sentences = [];
 
@@ -697,8 +766,8 @@ export function lintMarkdown(source, optionOverrides = {}) {
             }
         }
 
-        for (const rule of options.wordingRules) {
-            for (const match of allMatches(block.analysis, rule.pattern)) {
+        for (const { rule, pattern } of wordingRules) {
+            for (const match of allMatches(block.analysis, pattern)) {
                 findings.push({
                     severity: rule.severity || "warning",
                     category: rule.category,
