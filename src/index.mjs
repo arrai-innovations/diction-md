@@ -82,13 +82,15 @@ const NEGATION = String.raw`(?:(?<!\bthere\s+)\b(?:is|are|was|were)(?:n${APOSTRO
 // A negation in a clause that opens with a conditional or causal word states
 // a condition, as in "If the value isn't set, it's read from the
 // environment", so the contrast shapes that start with a negation skip it.
-// The opener must start its clause, optionally after a word such as "and",
-// "so", or "even".
+// The opener must start its clause, optionally after an opening quotation
+// mark or a word such as "and", "so", or "even".
 // The lookahead runs the lookbehind only where a negation starts, and the
 // lookbehind reaches back at most 120 characters, so the check stays linear
 // in the length of the text.
-const CLAUSE_START = String.raw`(?:^|[.!?,;:(]\s*)(?:(?:and|but|or|so|even|only)\s+)?`;
-const OPENER = String.raw`(?:if|when|whenever|unless|because|since|although|though|while|whether|once|until)`;
+const QUOTE = "[\"\u201C'\u2018]";
+const LEADING_CONJUNCTION = String.raw`(?:(?:and|but|or|so|even|only)\s+)?`;
+const CLAUSE_START = String.raw`(?:^|[.!?,;:(]\s*)${QUOTE}?${LEADING_CONJUNCTION}`;
+const OPENER = String.raw`(?:if|when|whenever|unless|because|since|although|though|while|whether|once|until|as long as)`;
 const OUTSIDE_CONDITION = String.raw`(?=${NOT_JUST}|${NEGATION})(?<!${CLAUSE_START}${OPENER}\b[^.!?,;:]{0,120})`;
 
 // Each alternative stays within one sentence. A reframe must follow the
@@ -106,11 +108,24 @@ const FORMULAIC_CONTRAST = new RegExp(
     "gi",
 );
 
-// A trailing clause follows a comma. The comma after a sentence-opening phrase
-// of one to three words, as in "However," or "For example,", starts the main
-// clause instead, and an -ing word there is usually its subject.
-const TRAILING_BENEFIT =
-    /(?<=,\s*)(?<!(?:^|[.!?]\s+)[^\s,]+(?:\s+[^\s,]+){0,2},\s*)(?:making it|ensuring|allowing|enabling)\b/gi;
+// A trailing clause follows a comma. Some commas end a sentence-opening phrase
+// instead, and an -ing word after one is usually the subject of the main
+// clause: "However, enabling the cache doubles memory use." The rule skips the
+// first comma of a sentence after a phrase of one to three words, a longer
+// transition such as "On the other hand", or a clause that opens with OPENER.
+// The longer transitions are listed by name, because a general limit of four
+// words would also skip a real trailing clause such as "The flag is set,
+// enabling retries."
+const SENTENCE_OPENING = String.raw`(?:^|[.!?]\s+)${QUOTE}?`;
+const OPENING_PHRASE = [
+    String.raw`[^\s,]+(?:\s+[^\s,]+){0,2}`,
+    "on the other hand|at the same time|in other words|in the meantime",
+    String.raw`${LEADING_CONJUNCTION}${OPENER}\b[^.!?,]{0,120}`,
+].join("|");
+const TRAILING_BENEFIT = new RegExp(
+    String.raw`(?<=,\s*)(?<!${SENTENCE_OPENING}(?:${OPENING_PHRASE}),\s*)(?:making it|ensuring|allowing|enabling)\b`,
+    "gi",
+);
 
 export const DEFAULT_WORDING_RULES = [
     {
