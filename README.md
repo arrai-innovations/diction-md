@@ -398,27 +398,33 @@ Notable changes per release are recorded in [CHANGELOG.md](./CHANGELOG.md).
     git push origin vX.Y.Z
     ```
 
-5. Publish with pnpm:
-
-    ```console
-    pnpm login
-    pnpm publish
-    ```
-
-    `pnpm publish` refuses to run unless the working tree is clean, the
-    current branch is `main`, and the branch matches its remote. It publishes
-    to the public npm registry that `publishConfig` names.
-
+5. Wait for the CircleCI pipeline that the tag starts. It runs the tests,
+   lint, and audit, and checks that the tag matches `version` in
+   `package.json`. When those jobs pass, the `publish` job publishes the
+   package to npm through trusted publishing, so it needs no npm login or
+   token. The `release-on-github` job then creates a GitHub release with
+   generated notes.
 6. Confirm that the registry serves the new version as `latest`:
 
     ```console
     npm view @arrai-innovations/diction-md dist-tags
     ```
 
-npm can ask you to authenticate in the browser during `pnpm publish`. If the
-command then fails with `409 Conflict` and "Cannot publish over previously
-staged version", the publish may have gone through before the error. Run the
-check in step 6 before you try again.
+Do not run `pnpm publish` while the pipeline can still publish. A publish
+from your machine waits for you to approve it in the browser, and npm holds
+the version as staged until then. The `publish` job then fails with
+`409 Conflict` and "Cannot publish over previously staged version", and
+`release-on-github` does not run.
+
+If the `publish` job fails before the version reaches the registry, publish
+by hand. `pnpm publish` requires a clean `main` that matches its remote. Then
+create the GitHub release:
+
+```console
+pnpm login
+pnpm publish
+gh release create vX.Y.Z --verify-tag --generate-notes --title vX.Y.Z
+```
 
 ## License
 
