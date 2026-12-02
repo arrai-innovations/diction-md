@@ -71,14 +71,25 @@ const DIRECTIVE_PATTERN = /^\s{0,3}<!--\s*diction-md-(disable-next-line|disable|
 
 // Building blocks for the contrast rule. APOSTROPHE accepts the straight and
 // typographic forms. A reframe names its subject again with a pronoun and a
-// form of "be", as in ", it's" or "; they were". A negation after a
-// conditional or causal opener in the same clause states a condition, as in
-// "If the value isn't set, it's read from the environment", so the contrast
-// shapes that start with a negation skip it.
+// form of "be", as in ", it's" or "; they were". NEGATION needs a subject
+// pronoun before a contracted "be", so "Let's not" does not count, and it
+// skips "there isn't", which states that something is absent.
 const APOSTROPHE = "['’]";
 const REFRAME = String.raw`[,;]\s*(?:it|this|that|they)(?:${APOSTROPHE}s|${APOSTROPHE}re|\s+(?:is|are|was|were))\b`;
-const OUTSIDE_CONDITION = String.raw`(?<!\b(?:if|when|whenever|unless|because|since|although|though|while|whether|once|until)\b[^.!?,;]*)`;
-const NEGATION = String.raw`(?:\b(?:is|are|was|were)n${APOSTROPHE}t|\b(?:is|are|was|were)\s+not|\b\w+${APOSTROPHE}(?:s|re)\s+not)\b`;
+const NOT_JUST = String.raw`(?:\bnot|n${APOSTROPHE}t)\s+just\b`;
+const NEGATION = String.raw`(?:(?<!\bthere\s+)\b(?:is|are|was|were)(?:n${APOSTROPHE}t|\s+not)|\b(?:it|that|this|they|he|she|we|you)${APOSTROPHE}(?:s|re)\s+not)\b`;
+
+// A negation in a clause that opens with a conditional or causal word states
+// a condition, as in "If the value isn't set, it's read from the
+// environment", so the contrast shapes that start with a negation skip it.
+// The opener must start its clause, optionally after a word such as "and",
+// "so", or "even".
+// The lookahead runs the lookbehind only where a negation starts, and the
+// lookbehind reaches back at most 120 characters, so the check stays linear
+// in the length of the text.
+const CLAUSE_START = String.raw`(?:^|[.!?,;:(]\s*)(?:(?:and|but|or|so|even|only)\s+)?`;
+const OPENER = String.raw`(?:if|when|whenever|unless|because|since|although|though|while|whether|once|until)`;
+const OUTSIDE_CONDITION = String.raw`(?=${NOT_JUST}|${NEGATION})(?<!${CLAUSE_START}${OPENER}\b[^.!?,;:]{0,120})`;
 
 // Each alternative stays within one sentence. A reframe must follow the
 // negation's first clause break, so a negation in one clause and a pronoun
@@ -87,13 +98,19 @@ const NEGATION = String.raw`(?:\b(?:is|are|was|were)n${APOSTROPHE}t|\b(?:is|are|
 // it's", produces one finding.
 const FORMULAIC_CONTRAST = new RegExp(
     [
-        String.raw`${OUTSIDE_CONDITION}(?:\bnot|n${APOSTROPHE}t)\s+just\b[^.!?]{1,120}?(?:\bbut\b|${REFRAME})`,
+        String.raw`${OUTSIDE_CONDITION}${NOT_JUST}(?:[^.!?]{1,120}?\bbut\b|[^.!?,;:]{1,120}${REFRAME})`,
         String.raw`${OUTSIDE_CONDITION}${NEGATION}[^.!?,;:]{1,120}${REFRAME}`,
         String.raw`\bmore than just\b`,
         String.raw`\bless about\b[^.!?]{1,120}?\bmore about\b`,
     ].join("|"),
     "gi",
 );
+
+// A trailing clause follows a comma. The comma after a sentence-opening phrase
+// of one to three words, as in "However," or "For example,", starts the main
+// clause instead, and an -ing word there is usually its subject.
+const TRAILING_BENEFIT =
+    /(?<=,\s*)(?<!(?:^|[.!?]\s+)[^\s,]+(?:\s+[^\s,]+){0,2},\s*)(?:making it|ensuring|allowing|enabling)\b/gi;
 
 export const DEFAULT_WORDING_RULES = [
     {
@@ -183,7 +200,7 @@ export const DEFAULT_WORDING_RULES = [
     },
     {
         category: "rhetorical-structure",
-        pattern: /(?<=,\s*)(?:making it|ensuring|allowing|enabling)\b/gi,
+        pattern: TRAILING_BENEFIT,
         message: "Cut the restated benefit, or state the result in its own sentence.",
     },
 ];

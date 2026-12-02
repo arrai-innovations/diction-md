@@ -230,6 +230,7 @@ A separate paragraph without punctuation`;
             "The cache is ready, allowing reads to start.",
             "The flag is set, enabling retries.",
             "The change isn\u2019t just faster, it\u2019s about correctness.",
+            "The job runs once a day and isn't just fast, it's reliable.",
         ];
 
         for (const source of sources) {
@@ -246,6 +247,13 @@ A separate paragraph without punctuation`;
             "If the value isn't set, it's read from the environment.",
             "The parser reads each file, using the cache when it can.",
             "It isn't a cache. It's a queue.",
+            "Let's not merge yet, it's unstable.",
+            "There isn't one, this is why.",
+            "It is not just a cache, and when the store is empty, it's rebuilt.",
+            "However, enabling the cache doubles memory use.",
+            "For example, allowing writes from any host is unsafe.",
+            "In practice, making it optional broke two callers.",
+            "So if the value isn't set, it's read from the environment.",
         ];
 
         for (const source of unreported) {
