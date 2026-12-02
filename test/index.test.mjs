@@ -217,6 +217,46 @@ A separate paragraph without punctuation`;
         }
     });
 
+    it("reports formulaic contrast and trailing-benefit shapes once each", () => {
+        const sources = [
+            "The cache is not just fast but consistent.",
+            "The cache is not just fast, it's consistent.",
+            "The change isn't about speed, it's about correctness.",
+            "It wasn't a cache; it was a queue.",
+            "The CLI is more than just a wrapper.",
+            "Review is less about style and more about contracts.",
+            "The parser skips code blocks, ensuring that examples are never flagged.",
+            "The flag turns on caching, making it faster.",
+            "The cache is ready, allowing reads to start.",
+            "The flag is set, enabling retries.",
+            "The change isn\u2019t just faster, it\u2019s about correctness.",
+        ];
+
+        for (const source of sources) {
+            const findings = lintMarkdown(source).findings.filter(
+                ({ category }) => category === "rhetorical-structure",
+            );
+
+            assert.equal(findings.length, 1, source);
+            assert.equal(findings[0].severity, "warning", source);
+        }
+
+        const unreported = [
+            "The job takes more than a minute.",
+            "If the value isn't set, it's read from the environment.",
+            "The parser reads each file, using the cache when it can.",
+            "It isn't a cache. It's a queue.",
+        ];
+
+        for (const source of unreported) {
+            assert.deepEqual(
+                lintMarkdown(source).findings.filter(({ category }) => category === "rhetorical-structure"),
+                [],
+                source,
+            );
+        }
+    });
+
     it("reports rhetorical uses of underscore without flagging the literal noun", () => {
         const findings = lintMarkdown("This underscores the importance of tests.").findings;
 

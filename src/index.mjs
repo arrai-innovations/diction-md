@@ -69,6 +69,32 @@ const HTML_BLOCK_KINDS = [
 // finding categories it covers. No categories means every category.
 const DIRECTIVE_PATTERN = /^\s{0,3}<!--\s*diction-md-(disable-next-line|disable|enable)((?:[\s,]+[\w-]+)*)\s*-->\s*$/;
 
+// Building blocks for the contrast rule. APOSTROPHE accepts the straight and
+// typographic forms. A reframe names its subject again with a pronoun and a
+// form of "be", as in ", it's" or "; they were". A negation after a
+// conditional or causal opener in the same clause states a condition, as in
+// "If the value isn't set, it's read from the environment", so the contrast
+// shapes that start with a negation skip it.
+const APOSTROPHE = "['’]";
+const REFRAME = String.raw`[,;]\s*(?:it|this|that|they)(?:${APOSTROPHE}s|${APOSTROPHE}re|\s+(?:is|are|was|were))\b`;
+const OUTSIDE_CONDITION = String.raw`(?<!\b(?:if|when|whenever|unless|because|since|although|though|while|whether|once|until)\b[^.!?,;]*)`;
+const NEGATION = String.raw`(?:\b(?:is|are|was|were)n${APOSTROPHE}t|\b(?:is|are|was|were)\s+not|\b\w+${APOSTROPHE}(?:s|re)\s+not)\b`;
+
+// Each alternative stays within one sentence. A reframe must follow the
+// negation's first clause break, so a negation in one clause and a pronoun
+// in a later, unrelated clause do not pair up. One pattern holds every
+// contrast shape, so a span that fits two shapes, such as "isn't just fast,
+// it's", produces one finding.
+const FORMULAIC_CONTRAST = new RegExp(
+    [
+        String.raw`${OUTSIDE_CONDITION}(?:\bnot|n${APOSTROPHE}t)\s+just\b[^.!?]{1,120}?(?:\bbut\b|${REFRAME})`,
+        String.raw`${OUTSIDE_CONDITION}${NEGATION}[^.!?,;:]{1,120}${REFRAME}`,
+        String.raw`\bmore than just\b`,
+        String.raw`\bless about\b[^.!?]{1,120}?\bmore about\b`,
+    ].join("|"),
+    "gi",
+);
+
 export const DEFAULT_WORDING_RULES = [
     {
         category: "marketing",
@@ -149,6 +175,16 @@ export const DEFAULT_WORDING_RULES = [
         category: "rhetorical-structure",
         pattern: /(?:^|(?<=[.!?]\s))the catch\?(?=\s|$)/gi,
         message: "State the limitation directly.",
+    },
+    {
+        category: "rhetorical-structure",
+        pattern: FORMULAIC_CONTRAST,
+        message: "State what it is or does, without the contrast.",
+    },
+    {
+        category: "rhetorical-structure",
+        pattern: /(?<=,\s*)(?:making it|ensuring|allowing|enabling)\b/gi,
+        message: "Cut the restated benefit, or state the result in its own sentence.",
     },
 ];
 
