@@ -240,11 +240,20 @@ A separate paragraph without punctuation`;
         }
     });
 
-    it("matches a typographic apostrophe as a straight one in wording rules", () => {
-        const emptyFraming = DEFAULT_WORDING_RULES.filter(({ category }) => category === "empty-framing");
+    it("matches typographic and modifier-letter apostrophes against a straight one in wording rules", () => {
+        const wordingRules = [{ category: "banned", pattern: /\bit's\b/gi, message: "Avoid it." }];
 
-        assert.ok(emptyFraming.every(({ pattern }) => !pattern.source.includes("\u2019")));
-        for (const source of ["It's worth noting that retries fail.", "It\u2019s worth noting that retries fail."]) {
+        for (const source of ["It's here.", "It’s here.", "Itʼs here."]) {
+            assert.equal(lintMarkdown(source, { wordingRules }).findings.length, 1, source);
+        }
+        assert.deepEqual(lintMarkdown("It‘s here.", { wordingRules }).findings, []);
+    });
+
+    it("keeps typographic apostrophes in the exported default rules", () => {
+        const emptyFraming = DEFAULT_WORDING_RULES.find(({ category }) => category === "empty-framing");
+
+        assert.ok(new RegExp(emptyFraming.pattern.source, "i").test("It’s worth noting"));
+        for (const source of ["It's worth noting that retries fail.", "It’s worth noting that retries fail."]) {
             const findings = lintMarkdown(source).findings;
 
             assert.equal(findings.length, 1, source);
@@ -254,21 +263,37 @@ A separate paragraph without punctuation`;
 
     it("quotes the source apostrophe in wording-rule findings", () => {
         const wordingRules = [{ category: "banned", pattern: /\bit's\b/gi, message: "Avoid it." }];
-        const findings = lintMarkdown("Read this. It\u2019s here.", { wordingRules }).findings;
+        const findings = lintMarkdown("Read this. It’s here.", { wordingRules }).findings;
 
         assert.equal(findings.length, 1);
-        assert.equal(findings[0].message, '"It\u2019s": Avoid it.');
-        assert.equal(findings[0].text, "It\u2019s here.");
+        assert.equal(findings[0].message, '"It’s": Avoid it.');
+        assert.equal(findings[0].text, "It’s here.");
     });
 
-    it("matches a rule written with a typographic apostrophe against a straight one", () => {
-        const wordingRules = [
-            { category: "banned", pattern: new RegExp("\\bit\u2019s\\b", "gi"), message: "Avoid it." },
-        ];
-        const findings = lintMarkdown("It's here.", { wordingRules }).findings;
+    it("keeps the meaning of a typographic apostrophe written in a rule", () => {
+        const count = (pattern, source) =>
+            lintMarkdown(source, { wordingRules: [{ category: "banned", pattern, message: "Avoid it." }] }).findings
+                .length;
 
-        assert.equal(findings.length, 1);
-        assert.equal(findings[0].message, `"It's": Avoid it.`);
+        assert.equal(count(/’/g, "It’s here. Don't go."), 1);
+        assert.equal(count(new RegExp("’", "g"), "It’s here. Don't go."), 1);
+        assert.equal(count(/\bit’s\b/gi, "It’s here."), 1);
+        assert.equal(count(/\bit\u{2019}s\b/giu, "It’s here."), 1);
+        assert.equal(count(new RegExp("n[^’]t", "g"), "Don't go."), 1);
+    });
+
+    it("widens a straight apostrophe inside a character class", () => {
+        const count = (pattern, source) =>
+            lintMarkdown(source, { wordingRules: [{ category: "banned", pattern, message: "Avoid it." }] }).findings
+                .length;
+
+        assert.equal(count(/n[^']t/g, "Don't. Don’t. Donʼt."), 0);
+        assert.equal(count(/n[']t/g, "Don’t."), 1);
+        assert.equal(count(/n['-z]t/g, "Don’t."), 1);
+        assert.equal(count(new RegExp("n\\'t", "g"), "Don’t."), 1);
+        assert.equal(count(/[\]']s/g, "It’s here."), 1);
+        // The v flag allows nested classes, so a pattern with it stays as written.
+        assert.equal(count(/n't/gv, "Don\u2019t."), 0);
     });
 
     it("reports formulaic contrasts and catch questions", () => {

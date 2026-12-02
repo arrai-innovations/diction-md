@@ -126,7 +126,7 @@ export const DEFAULT_WORDING_RULES = [
     {
         category: "empty-framing",
         pattern:
-            /\b(?:it(?: is|'s) important to (?:note|keep in mind)|it should be noted|it(?: is|'s) worth noting|please note that|as mentioned|as noted above|in today's fast-paced world)\b/gi,
+            /\b(?:it(?: is|'s|’s) important to (?:note|keep in mind)|it should be noted|it(?: is|'s|’s) worth noting|please note that|as mentioned|as noted above|in today(?:'|’)s fast-paced world)\b/gi,
         message: "State the information directly.",
     },
     {
@@ -538,11 +538,59 @@ function syllables(word) {
     return Math.max(1, count);
 }
 
-// Wording rules read a typographic apostrophe (U+2019) as a straight one, in
-// both the rule pattern and the prose. The swap keeps every offset, so a
-// finding can quote the source text at the match position.
-function straightenApostrophes(text) {
-    return text.replaceAll("\u2019", "'");
+// The characters that a straight apostrophe in a wording rule also matches:
+// the right single quotation mark (U+2019), which editors substitute for an
+// apostrophe, and the modifier letter apostrophe (U+02BC).
+const APOSTROPHE_VARIANTS = "\u2019\u02BC";
+
+// Widens each straight apostrophe in a wording rule's pattern so it also
+// matches APOSTROPHE_VARIANTS. Outside a character class, ' becomes a class of
+// all three characters. Inside a class, the variants join the class before its
+// closing bracket, so [^'] also rejects them and a range such as ['-z] keeps
+// its endpoints. Other characters keep their meaning, including a typographic
+// apostrophe in the pattern and an escape such as \u2019. A pattern with the v
+// flag can nest classes, so it stays as written.
+function widenApostrophes(pattern) {
+    if (pattern.flags.includes("v")) {
+        return pattern;
+    }
+    const source = pattern.source;
+    let widened = "";
+    let inClass = false;
+    let classHasApostrophe = false;
+    for (let index = 0; index < source.length; index += 1) {
+        const character = source[index];
+        if (character === "\\") {
+            const escaped = source[index + 1];
+            index += 1;
+            if (escaped !== "'") {
+                widened += character + (escaped ?? "");
+                continue;
+            }
+        } else if (inClass && character === "]") {
+            widened += `${classHasApostrophe ? APOSTROPHE_VARIANTS : ""}]`;
+            inClass = false;
+            continue;
+        } else if (!inClass && character === "[") {
+            inClass = true;
+            classHasApostrophe = false;
+            // A ] right after [ or [^ is a literal member of the class.
+            const opener = source.slice(index).match(/^\[\^?\]?/)[0];
+            widened += opener;
+            index += opener.length - 1;
+            continue;
+        } else if (character !== "'") {
+            widened += character;
+            continue;
+        }
+        if (inClass) {
+            classHasApostrophe = true;
+            widened += "'";
+        } else {
+            widened += `['${APOSTROPHE_VARIANTS}]`;
+        }
+    }
+    return new RegExp(widened, pattern.flags);
 }
 
 function allMatches(text, pattern) {
@@ -635,10 +683,7 @@ function sentenceEnd(sentence) {
 export function lintMarkdown(source, optionOverrides = {}) {
     const options = { ...DEFAULT_OPTIONS, ...optionOverrides };
     const blocks = extractBlocks(source);
-    const wordingRules = options.wordingRules.map((rule) => ({
-        rule,
-        pattern: new RegExp(straightenApostrophes(rule.pattern.source), rule.pattern.flags),
-    }));
+    const wordingRules = options.wordingRules.map((rule) => ({ rule, pattern: widenApostrophes(rule.pattern) }));
     const findings = [];
     const sentences = [];
 
@@ -708,16 +753,14 @@ export function lintMarkdown(source, optionOverrides = {}) {
             }
         }
 
-        const ruleText = straightenApostrophes(block.analysis);
         for (const { rule, pattern } of wordingRules) {
-            for (const match of allMatches(ruleText, pattern)) {
-                const end = match.index + match[0].length;
+            for (const match of allMatches(block.analysis, pattern)) {
                 findings.push({
                     severity: rule.severity || "warning",
                     category: rule.category,
                     line: lineAt(block, match.index),
-                    message: `"${block.analysis.slice(match.index, end)}": ${rule.message}`,
-                    text: displaySentencesAt(block, blockSentences, match.index, end),
+                    message: `"${match[0]}": ${rule.message}`,
+                    text: displaySentencesAt(block, blockSentences, match.index, match.index + match[0].length),
                 });
             }
         }
