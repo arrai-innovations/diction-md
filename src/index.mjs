@@ -545,50 +545,63 @@ const APOSTROPHE_VARIANTS = "\u2019\u02BC";
 
 // Widens each straight apostrophe in a wording rule's pattern so it also
 // matches APOSTROPHE_VARIANTS. Outside a character class, ' becomes a class of
-// all three characters. Inside a class, the variants join the class before its
-// closing bracket, so [^'] also rejects them and a range such as ['-z] keeps
-// its endpoints. Other characters keep their meaning, including a typographic
-// apostrophe in the pattern and an escape such as \u2019. A pattern with the v
-// flag can nest classes, so it stays as written.
+// all three characters. Inside a class, the variants join it at the start,
+// after [ or [^ and any leading -, so [^'] also rejects them and no variant
+// becomes a range endpoint, as it would in [\w'-]. Without the v flag, a ]
+// right after [ or [^ closes the class, so [] matches nothing and [^]
+// matches any character. Other characters keep their meaning, including a
+// typographic apostrophe in the pattern and an escape such as ’ or \x27.
+// A pattern with the v flag can nest classes, so it stays as written.
 function widenApostrophes(pattern) {
     if (pattern.flags.includes("v")) {
         return pattern;
     }
     const source = pattern.source;
     let widened = "";
-    let inClass = false;
+    // While inside a class, its opener and body wait here until the class
+    // closes, because the variants go in at the start of the body.
+    let classOpener;
+    let classBody = "";
     let classHasApostrophe = false;
+    const emit = (text) => {
+        if (classOpener === undefined) {
+            widened += text;
+        } else {
+            classBody += text;
+        }
+    };
     for (let index = 0; index < source.length; index += 1) {
-        const character = source[index];
+        let character = source[index];
         if (character === "\\") {
-            const escaped = source[index + 1];
             index += 1;
-            if (escaped !== "'") {
-                widened += character + (escaped ?? "");
+            if (source[index] !== "'") {
+                emit(character + (source[index] ?? ""));
                 continue;
             }
-        } else if (inClass && character === "]") {
-            widened += `${classHasApostrophe ? APOSTROPHE_VARIANTS : ""}]`;
-            inClass = false;
-            continue;
-        } else if (!inClass && character === "[") {
-            inClass = true;
+            character = "'";
+        }
+        if (classOpener === undefined && character === "[") {
+            classOpener = source[index + 1] === "^" ? "[^" : "[";
+            classBody = "";
             classHasApostrophe = false;
-            // A ] right after [ or [^ is a literal member of the class.
-            const opener = source.slice(index).match(/^\[\^?\]?/)[0];
-            widened += opener;
-            index += opener.length - 1;
-            continue;
+            index += classOpener.length - 1;
+        } else if (classOpener !== undefined && character === "]") {
+            const leadingDash = classBody.startsWith("-") ? "-" : "";
+            const variants = classHasApostrophe ? APOSTROPHE_VARIANTS : "";
+            widened += `${classOpener}${leadingDash}${variants}${classBody.slice(leadingDash.length)}]`;
+            classOpener = undefined;
         } else if (character !== "'") {
-            widened += character;
-            continue;
-        }
-        if (inClass) {
-            classHasApostrophe = true;
-            widened += "'";
-        } else {
+            emit(character);
+        } else if (classOpener === undefined) {
             widened += `['${APOSTROPHE_VARIANTS}]`;
+        } else {
+            classHasApostrophe = true;
+            classBody += "'";
         }
+    }
+    // An unclosed class is a syntax error, which RegExp reports.
+    if (classOpener !== undefined) {
+        widened += classOpener + classBody;
     }
     return new RegExp(widened, pattern.flags);
 }

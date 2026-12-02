@@ -134,10 +134,12 @@ unless the rule sets `flags`:
 }
 ```
 
-A straight apostrophe (`'`) in a wording rule also matches a typographic
-apostrophe (`’`, U+2019) and a modifier letter apostrophe (`ʼ`, U+02BC). The
-pattern `\bit's\b` therefore also reports `It’s`. A `’` written in a pattern
-matches only itself. A finding quotes the apostrophe that the source uses.
+In a wording rule, a straight apostrophe written as `'` or `\'` also matches
+the typographic apostrophe (`’`, U+2019) and the modifier letter apostrophe
+(`ʼ`, U+02BC). The pattern `\bit's\b` therefore also reports `It’s`. An escape
+such as `\x27` or `\u0027` matches only the straight apostrophe, and a `’`
+written in a pattern matches only itself. A finding quotes the apostrophe that
+the source uses.
 
 ## Act on the results
 

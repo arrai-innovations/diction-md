@@ -292,8 +292,22 @@ A separate paragraph without punctuation`;
         assert.equal(count(/n['-z]t/g, "Don’t."), 1);
         assert.equal(count(new RegExp("n\\'t", "g"), "Don’t."), 1);
         assert.equal(count(/[\]']s/g, "It’s here."), 1);
+        assert.equal(count(/[-']s/g, "It\u2019s here."), 1);
+        assert.equal(count(/[^]'s/g, "It\u2019s here."), 1);
+        assert.equal(count(new RegExp("x[]'|it's", "gi"), "It\u2019s here."), 1);
         // The v flag allows nested classes, so a pattern with it stays as written.
         assert.equal(count(/n't/gv, "Don\u2019t."), 0);
+    });
+
+    it("keeps a range from forming when it widens a class that ends in a hyphen", () => {
+        const matches = (source) =>
+            lintMarkdown(source, {
+                wordingRules: [{ category: "banned", pattern: /\b[\w'-]+\b/g, message: "Word." }],
+                prohibitDashes: false,
+            }).findings.map(({ message }) => message.slice(1, message.indexOf('"', 1)));
+
+        assert.deepEqual(matches("Don\u2019t mix cache\u2014disk."), ["Don\u2019t", "mix", "cache", "disk"]);
+        assert.deepEqual(matches("Caf\u00e9"), ["Caf"]);
     });
 
     it("reports formulaic contrasts and catch questions", () => {
