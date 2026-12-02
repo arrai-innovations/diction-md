@@ -4,6 +4,12 @@ This project adheres to [semantic versioning](https://semver.org).
 
 ## Unreleased
 
+### Changed
+
+- Wording rules match a typographic apostrophe (`’`) as a straight one (`'`). A rule pattern written with either form
+  matches both in the source, so a `--config` rule for `\bit's\b` reports `It’s`. Findings still quote the
+  apostrophe that the source uses. The default `empty-framing` rules name only the straight apostrophe.
+
 ## 1.5.0
 
 _2026-11-10_

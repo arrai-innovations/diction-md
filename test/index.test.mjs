@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { extractProseBlocks, lintMarkdown, splitSentences } from "../src/index.mjs";
+import { DEFAULT_WORDING_RULES, extractProseBlocks, lintMarkdown, splitSentences } from "../src/index.mjs";
 
 describe("diction-md", () => {
     it("keeps list items separate from surrounding paragraphs", () => {
@@ -238,6 +238,37 @@ A separate paragraph without punctuation`;
             assert.equal(findings.length, 1, source);
             assert.equal(findings[0].category, "empty-framing", source);
         }
+    });
+
+    it("matches a typographic apostrophe as a straight one in wording rules", () => {
+        const emptyFraming = DEFAULT_WORDING_RULES.filter(({ category }) => category === "empty-framing");
+
+        assert.ok(emptyFraming.every(({ pattern }) => !pattern.source.includes("\u2019")));
+        for (const source of ["It's worth noting that retries fail.", "It\u2019s worth noting that retries fail."]) {
+            const findings = lintMarkdown(source).findings;
+
+            assert.equal(findings.length, 1, source);
+            assert.equal(findings[0].category, "empty-framing", source);
+        }
+    });
+
+    it("quotes the source apostrophe in wording-rule findings", () => {
+        const wordingRules = [{ category: "banned", pattern: /\bit's\b/gi, message: "Avoid it." }];
+        const findings = lintMarkdown("Read this. It\u2019s here.", { wordingRules }).findings;
+
+        assert.equal(findings.length, 1);
+        assert.equal(findings[0].message, '"It\u2019s": Avoid it.');
+        assert.equal(findings[0].text, "It\u2019s here.");
+    });
+
+    it("matches a rule written with a typographic apostrophe against a straight one", () => {
+        const wordingRules = [
+            { category: "banned", pattern: new RegExp("\\bit\u2019s\\b", "gi"), message: "Avoid it." },
+        ];
+        const findings = lintMarkdown("It's here.", { wordingRules }).findings;
+
+        assert.equal(findings.length, 1);
+        assert.equal(findings[0].message, `"It's": Avoid it.`);
     });
 
     it("reports formulaic contrasts and catch questions", () => {

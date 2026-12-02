@@ -126,7 +126,7 @@ export const DEFAULT_WORDING_RULES = [
     {
         category: "empty-framing",
         pattern:
-            /\b(?:it(?: is|'s|’s) important to (?:note|keep in mind)|it should be noted|it(?: is|'s|’s) worth noting|please note that|as mentioned|as noted above|in today(?:'|’)s fast-paced world)\b/gi,
+            /\b(?:it(?: is|'s) important to (?:note|keep in mind)|it should be noted|it(?: is|'s) worth noting|please note that|as mentioned|as noted above|in today's fast-paced world)\b/gi,
         message: "State the information directly.",
     },
     {
@@ -538,6 +538,13 @@ function syllables(word) {
     return Math.max(1, count);
 }
 
+// Wording rules read a typographic apostrophe (U+2019) as a straight one, in
+// both the rule pattern and the prose. The swap keeps every offset, so a
+// finding can quote the source text at the match position.
+function straightenApostrophes(text) {
+    return text.replaceAll("\u2019", "'");
+}
+
 function allMatches(text, pattern) {
     const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
     return [...text.matchAll(new RegExp(pattern.source, flags))];
@@ -628,6 +635,10 @@ function sentenceEnd(sentence) {
 export function lintMarkdown(source, optionOverrides = {}) {
     const options = { ...DEFAULT_OPTIONS, ...optionOverrides };
     const blocks = extractBlocks(source);
+    const wordingRules = options.wordingRules.map((rule) => ({
+        rule,
+        pattern: new RegExp(straightenApostrophes(rule.pattern.source), rule.pattern.flags),
+    }));
     const findings = [];
     const sentences = [];
 
@@ -697,14 +708,16 @@ export function lintMarkdown(source, optionOverrides = {}) {
             }
         }
 
-        for (const rule of options.wordingRules) {
-            for (const match of allMatches(block.analysis, rule.pattern)) {
+        const ruleText = straightenApostrophes(block.analysis);
+        for (const { rule, pattern } of wordingRules) {
+            for (const match of allMatches(ruleText, pattern)) {
+                const end = match.index + match[0].length;
                 findings.push({
                     severity: rule.severity || "warning",
                     category: rule.category,
                     line: lineAt(block, match.index),
-                    message: `"${match[0]}": ${rule.message}`,
-                    text: displaySentencesAt(block, blockSentences, match.index, match.index + match[0].length),
+                    message: `"${block.analysis.slice(match.index, end)}": ${rule.message}`,
+                    text: displaySentencesAt(block, blockSentences, match.index, end),
                 });
             }
         }

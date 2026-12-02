@@ -118,7 +118,9 @@ tree are hiding, or to check text where the comment syntax does not belong.
 
 `--config <file.json>` loads option overrides from a JSON file. Patterns in
 `wordingRules` are strings compiled as regular expressions with flags `gi`
-unless the rule sets `flags`:
+unless the rule sets `flags`. Every wording rule matches a typographic
+apostrophe (`’`) as a straight one (`'`), so the pattern `\bit's\b` also
+reports `It’s`. A finding quotes the apostrophe that the source uses.
 
 ```json
 {

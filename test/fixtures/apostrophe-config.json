@@ -1,0 +1,9 @@
+{
+  "wordingRules": [
+    {
+      "category": "banned",
+      "pattern": "\\bit's\\b",
+      "message": "Name the subject."
+    }
+  ]
+}
