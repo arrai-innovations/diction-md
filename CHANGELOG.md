@@ -4,6 +4,10 @@ This project adheres to [semantic versioning](https://semver.org).
 
 ## Unreleased
 
+## 1.6.0
+
+_2026-12-02_
+
 ### Added
 
 - The `rhetorical-structure` rules report these sentence shapes as warnings:
