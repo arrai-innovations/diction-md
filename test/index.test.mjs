@@ -217,6 +217,61 @@ A separate paragraph without punctuation`;
         }
     });
 
+    it("reports formulaic contrast and trailing-benefit shapes once each", () => {
+        const sources = [
+            "The cache is not just fast but consistent.",
+            "The cache is not just fast, it's consistent.",
+            "The change isn't about speed, it's about correctness.",
+            "It wasn't a cache; it was a queue.",
+            "The CLI is more than just a wrapper.",
+            "Review is less about style and more about contracts.",
+            "The parser skips code blocks, ensuring that examples are never flagged.",
+            "The flag turns on caching, making it faster.",
+            "The cache is ready, allowing reads to start.",
+            "The flag is set, enabling retries.",
+            "The change isn\u2019t just faster, it\u2019s about correctness.",
+            "The job runs once a day and isn't just fast, it's reliable.",
+            "If the cache is warm, reads skip the disk, enabling faster starts.",
+        ];
+
+        for (const source of sources) {
+            const findings = lintMarkdown(source).findings.filter(
+                ({ category }) => category === "rhetorical-structure",
+            );
+
+            assert.equal(findings.length, 1, source);
+            assert.equal(findings[0].severity, "warning", source);
+        }
+
+        const unreported = [
+            "The job takes more than a minute.",
+            "If the value isn't set, it's read from the environment.",
+            "The parser reads each file, using the cache when it can.",
+            "It isn't a cache. It's a queue.",
+            "Let's not merge yet, it's unstable.",
+            "There isn't one, this is why.",
+            "It is not just a cache, and when the store is empty, it's rebuilt.",
+            "However, enabling the cache doubles memory use.",
+            "For example, allowing writes from any host is unsafe.",
+            "In practice, making it optional broke two callers.",
+            "So if the value isn't set, it's read from the environment.",
+            `"If the value isn't set, it's read," the docs say.`,
+            "As long as the value isn't set, it's read from the environment.",
+            "If you need retries, enabling the cache helps.",
+            "When the cache is cold, allowing writes is unsafe.",
+            "On the other hand, enabling the cache doubles memory use.",
+            "At the same time, allowing writes is unsafe.",
+        ];
+
+        for (const source of unreported) {
+            assert.deepEqual(
+                lintMarkdown(source).findings.filter(({ category }) => category === "rhetorical-structure"),
+                [],
+                source,
+            );
+        }
+    });
+
     it("reports rhetorical uses of underscore without flagging the literal noun", () => {
         const findings = lintMarkdown("This underscores the importance of tests.").findings;
 

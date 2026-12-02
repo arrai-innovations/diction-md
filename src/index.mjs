@@ -69,6 +69,64 @@ const HTML_BLOCK_KINDS = [
 // finding categories it covers. No categories means every category.
 const DIRECTIVE_PATTERN = /^\s{0,3}<!--\s*diction-md-(disable-next-line|disable|enable)((?:[\s,]+[\w-]+)*)\s*-->\s*$/;
 
+// Building blocks for the contrast rule. APOSTROPHE accepts the straight and
+// typographic forms. A reframe names its subject again with a pronoun and a
+// form of "be", as in ", it's" or "; they were". NEGATION needs a subject
+// pronoun before a contracted "be", so "Let's not" does not count, and it
+// skips "there isn't", which states that something is absent.
+const APOSTROPHE = "['’]";
+const REFRAME = String.raw`[,;]\s*(?:it|this|that|they)(?:${APOSTROPHE}s|${APOSTROPHE}re|\s+(?:is|are|was|were))\b`;
+const NOT_JUST = String.raw`(?:\bnot|n${APOSTROPHE}t)\s+just\b`;
+const NEGATION = String.raw`(?:(?<!\bthere\s+)\b(?:is|are|was|were)(?:n${APOSTROPHE}t|\s+not)|\b(?:it|that|this|they|he|she|we|you)${APOSTROPHE}(?:s|re)\s+not)\b`;
+
+// A negation in a clause that opens with a conditional or causal word states
+// a condition, as in "If the value isn't set, it's read from the
+// environment", so the contrast shapes that start with a negation skip it.
+// The opener must start its clause, optionally after an opening quotation
+// mark or a word such as "and", "so", or "even".
+// The lookahead runs the lookbehind only where a negation starts, and the
+// lookbehind reaches back at most 120 characters, so the check stays linear
+// in the length of the text.
+const QUOTE = "[\"\u201C'\u2018]";
+const LEADING_CONJUNCTION = String.raw`(?:(?:and|but|or|so|even|only)\s+)?`;
+const CLAUSE_START = String.raw`(?:^|[.!?,;:(]\s*)${QUOTE}?${LEADING_CONJUNCTION}`;
+const OPENER = String.raw`(?:if|when|whenever|unless|because|since|although|though|while|whether|once|until|as long as)`;
+const OUTSIDE_CONDITION = String.raw`(?=${NOT_JUST}|${NEGATION})(?<!${CLAUSE_START}${OPENER}\b[^.!?,;:]{0,120})`;
+
+// Each alternative stays within one sentence. A reframe must follow the
+// negation's first clause break, so a negation in one clause and a pronoun
+// in a later, unrelated clause do not pair up. One pattern holds every
+// contrast shape, so a span that fits two shapes, such as "isn't just fast,
+// it's", produces one finding.
+const FORMULAIC_CONTRAST = new RegExp(
+    [
+        String.raw`${OUTSIDE_CONDITION}${NOT_JUST}(?:[^.!?]{1,120}?\bbut\b|[^.!?,;:]{1,120}${REFRAME})`,
+        String.raw`${OUTSIDE_CONDITION}${NEGATION}[^.!?,;:]{1,120}${REFRAME}`,
+        String.raw`\bmore than just\b`,
+        String.raw`\bless about\b[^.!?]{1,120}?\bmore about\b`,
+    ].join("|"),
+    "gi",
+);
+
+// A trailing clause follows a comma. Some commas end a sentence-opening phrase
+// instead, and an -ing word after one is usually the subject of the main
+// clause: "However, enabling the cache doubles memory use." The rule skips the
+// first comma of a sentence after a phrase of one to three words, a longer
+// transition such as "On the other hand", or a clause that opens with OPENER.
+// The longer transitions are listed by name, because a general limit of four
+// words would also skip a real trailing clause such as "The flag is set,
+// enabling retries."
+const SENTENCE_OPENING = String.raw`(?:^|[.!?]\s+)${QUOTE}?`;
+const OPENING_PHRASE = [
+    String.raw`[^\s,]+(?:\s+[^\s,]+){0,2}`,
+    "on the other hand|at the same time|in other words|in the meantime",
+    String.raw`${LEADING_CONJUNCTION}${OPENER}\b[^.!?,]{0,120}`,
+].join("|");
+const TRAILING_BENEFIT = new RegExp(
+    String.raw`(?<=,\s*)(?<!${SENTENCE_OPENING}(?:${OPENING_PHRASE}),\s*)(?:making it|ensuring|allowing|enabling)\b`,
+    "gi",
+);
+
 export const DEFAULT_WORDING_RULES = [
     {
         category: "marketing",
@@ -149,6 +207,16 @@ export const DEFAULT_WORDING_RULES = [
         category: "rhetorical-structure",
         pattern: /(?:^|(?<=[.!?]\s))the catch\?(?=\s|$)/gi,
         message: "State the limitation directly.",
+    },
+    {
+        category: "rhetorical-structure",
+        pattern: FORMULAIC_CONTRAST,
+        message: "State what it is or does, without the contrast.",
+    },
+    {
+        category: "rhetorical-structure",
+        pattern: TRAILING_BENEFIT,
+        message: "Cut the restated benefit, or state the result in its own sentence.",
     },
 ];
 

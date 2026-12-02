@@ -4,6 +4,18 @@ This project adheres to [semantic versioning](https://semver.org).
 
 ## Unreleased
 
+### Added
+
+- The `rhetorical-structure` rules report these sentence shapes as warnings:
+    - `not just X but Y` and `not just X, it's Y`
+    - a negation followed by a reframe in the same sentence, as in `it isn't X, it's Y`
+    - `more than just`
+    - `less about X and more about Y`
+    - a trailing clause that starts with `, making it`, `, ensuring`, `, allowing`, or `, enabling`
+
+    A span that fits more than one contrast shape produces one finding. A negation after a conditional or causal opener
+    stays unreported, as in `If the value isn't set, it's read from the environment`.
+
 ### Changed
 
 - A straight apostrophe (`'`) in a wording rule also matches a typographic apostrophe (`’`, U+2019) and a modifier
